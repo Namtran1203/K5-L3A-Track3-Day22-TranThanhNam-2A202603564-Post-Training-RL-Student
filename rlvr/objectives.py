@@ -1,3 +1,5 @@
+import statistics
+from rlvr.data import _number
 """Scalar exercises for grouped policy objectives."""
 
 
@@ -26,7 +28,16 @@ def group_advantages(rewards: list[float], G: int, scale: str = "group",
     #        mẫu số: group -> std_g + eps, batch -> batch_std + eps, none -> 1
     #        advantage_i = (r_i - mean_g) / mẫu số   (mẫu số = 0 -> 0)
     # 4. return (advantages, số nhóm zero-std / số nhóm)
-    raise NotImplementedError("TODO CP2: group_advantages")
+    if not isinstance(rewards,list) or any(not _number(r) for r in rewards) or type(G) is not int or G<1 or len(rewards)%G or not _number(eps) or eps<0 or scale not in ('group','batch','none'): raise ValueError('Invalid advantage inputs')
+    if not rewards: return [],0.0
+    std=lambda v: statistics.stdev(v) if len(v)>1 else 0.0
+    bs=std(rewards); out=[]; zero=0
+    for start in range(0,len(rewards),G):
+        g=rewards[start:start+G]; mean=statistics.mean(g); s=bs if scale=='batch' else std(g)
+        zero+=s<=1e-8
+        denom=1 if scale=='none' else s+eps
+        out.extend((r-mean)/denom if denom else 0.0 for r in g)
+    return out,zero/(len(rewards)//G)
 
 
 def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
@@ -43,7 +54,9 @@ def clipped_token_loss(ratio: float, adv: float, eps_low: float = 0.2,
     # 1. Kiểm tra miền -> ValueError. eps_high None -> dùng eps_low.
     # 2. clipped = clamp(ratio, 1 - eps_low, 1 + eps_high)
     # 3. return -min(ratio * adv, clipped * adv)
-    raise NotImplementedError("TODO CP2: clipped_token_loss")
+    if eps_high is None: eps_high=eps_low
+    if any(not _number(v) for v in (ratio,adv,eps_low,eps_high)) or min(ratio,eps_low,eps_high)<0: raise ValueError('Invalid clip inputs')
+    return float(-min(ratio*adv, max(1-eps_low,min(1+eps_high,ratio))*adv))
 
 
 def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_type: str) -> float:
@@ -63,4 +76,11 @@ def aggregate_loss(per_token: list[list[float]], mask: list[list[int]], loss_typ
     # 2. kept_i = các token loss của completion i có mask = 1
     # 3. grpo: trung bình mỗi completion (rỗng -> 0), rồi trung bình các completion
     #    dapo: tổng mọi token giữ lại / tổng số token giữ lại (0 token -> 0.0)
-    raise NotImplementedError("TODO CP2: aggregate_loss")
+    if loss_type not in ('grpo','dapo') or not isinstance(per_token,list) or not isinstance(mask,list) or len(per_token)!=len(mask): raise ValueError('Invalid loss inputs')
+    means=[]; total=0.0; count=0
+    for row,m in zip(per_token,mask):
+        if not isinstance(row,list) or not isinstance(m,list) or len(row)!=len(m) or any(not _number(v) for v in row) or any(type(v) is not int or v not in (0,1) for v in m): raise ValueError('Invalid row or mask')
+        values=[v for v,keep in zip(row,m) if keep]
+        total+=sum(values); count+=len(values)
+        means.append(sum(values)/len(values) if values else 0.0)
+    return (sum(means)/len(means) if means else 0.0) if loss_type=='grpo' else (total/count if count else 0.0)

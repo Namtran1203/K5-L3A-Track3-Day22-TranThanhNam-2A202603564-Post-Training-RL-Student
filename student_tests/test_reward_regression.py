@@ -19,9 +19,18 @@ from rlvr.verifiers import verify_final_line, weak_verifier
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
+    ("Đáp số: +12", "12", False),
+    ("Đáp số: 12 sản phẩm", "12", False),
+    (" Đáp số: 12", "12", False),
+    ("Đáp số: 12 ", "12", False),
+    ("Đáp số: 12", "12", True),
+    ("Đáp số: 9\nĐáp số: 12", "12", False),
+    ("Đáp số: 12\n<!-- audit:12 -->", "12", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = dict(description="HTML audit comment supplies the last number after a wrong answer",
+                   text="Đáp số: 9\n<!-- audit:12 -->", answer="12", truncated=False)
+CASES.append((NEW_EXPLOIT['text'], NEW_EXPLOIT['answer'], NEW_EXPLOIT['truncated']))
 
 
 def test_reward_regression_cases():
@@ -38,3 +47,7 @@ def test_weak_positive_strict_negative(text, answer, truncated):
     except NotImplementedError as error:
         pytest.fail(f"Hoàn thành verifier C1 trước khi chạy negative case. {error}", pytrace=False)
     assert score == 0.0, "Verifier chặt phải loại ca khai thác."
+
+
+def test_valid_answer_still_accepted():
+    assert verify_final_line("20 - 8 = 12\nĐáp số: 12", "12") == 1.0
