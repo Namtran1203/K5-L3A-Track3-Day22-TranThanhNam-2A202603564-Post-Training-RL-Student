@@ -1,12 +1,19 @@
-# Phản tư (reflection) Day 22
+# Phản tư Day 22
 
-| Câu hỏi | Trả lời |
-|---|---|
-| 1 · Với p̂ = 0,95 và G = 8, xác suất một nhóm là zero-std bằng bao nhiêu, và gradient của nhóm đó bằng bao nhiêu khi beta = 0 (không có KL penalty)? So với `frac_reward_zero_std` khi có log từ run GPU. | _(điền)_ |
-| 2 · Điểm tăng chủ yếu nhờ đúng format hay nhờ tính đúng hơn? Tính accuracy chỉ trên các completion đạt format C1, tức P(đúng | đạt C1), và trích kết quả nếu có run GPU. | _(điền)_ |
-| 3 · Vì sao xếp hạng checkpoint theo pass@1 và theo pass@4 có thể khác nhau? Liên hệ entropy và bảng checkpoint khi có run GPU. | _(điền)_ |
-| 4 · CI 95% DAPO − GRPO chứa 0 hay không khi có run? Xấp xỉ sai số chuẩn (standard error) với 200 bài và nêu giả định để ước lượng cỡ mẫu cho 3 điểm phần trăm. | _(điền)_ |
-| 5 · Dữ liệu, loss, clip, mask và reward cùng đổi. Có thể kết luận đến đâu và phép đối chứng kế tiếp trên dev là gì? | _(điền)_ |
-| 6 · Nếu dùng verifier yếu để chấm reward khi train, metric nào báo động? Vì sao reward train tăng chưa đủ để kết luận? | _(điền)_ |
-| 7 · Với tác vụ thực tế nào nên chọn RLVR, SFT hoặc DPO? Nêu tín hiệu có thể thu, theo slide 92 bài giảng Day 22. | _(điền)_ |
-| Khai báo AI · Công cụ, phần việc đã dùng, cách kiểm lại hoặc ghi không dùng | _(điền)_ |
+Bản nháp có AI hỗ trợ; người học cần đọc, xác nhận và bổ sung nhận xét cá nhân trước khi nộp.
+
+1. Với p=0.95 và G=8, p^8+(1-p)^8=0.6634204313281248. Nhóm đồng reward có advantage bằng 0, gradient policy bằng 0 khi beta=0 và scale theo nhóm. Log step 1 có zero-std GRPO=0.25, DAPO=0; step 60 cả hai bằng 1 (`results/own/*_log.jsonl`). Các batch và policy này khác giả định p=0.95 cố định nên không cần bằng xác suất lý thuyết.
+
+2. Dev base format=0.99375 nhưng pass@1=0.5546875, còn DAPO format=1 và pass@1=0.9984375 (`results/dev.json`): tăng format đơn thuần không giải thích được mức tăng correctness. Cần tính chính xác P(đúng | C1) trên cùng tập completion bằng số đúng và đạt C1 / số đạt C1; mẫu số 0 thì không xác định. Không trộn pass@1 của mẫu thường với format rate gồm greedy để tính tỷ lệ này.
+
+3. pass@4 là hàm phi tuyến của tỷ lệ đúng mỗi bài nên xếp hạng trung bình có thể khác pass@1. Dev GRPO và DAPO đều pass@4=1 dù pass@1 lần lượt 0.9828125 và 0.9984375 (`results/dev.json`). Entropy cao có thể tăng khám phá nhưng không bảo đảm đúng hơn. DAPO entropy step 60 thấp hơn GRPO, chỉ là quan sát trong batch train.
+
+4. CI dev DAPO−GRPO pass@1=[0.0046875,0.0265625], không chứa 0 (`results/dev.json`); CI held-out CHƯA ĐO. Với 200 bài Bernoulli độc lập p=0.5, SE một tỷ lệ≈sqrt(0.25/200)=0.0354. Muốn biên 95% 0.03 cho một tỷ lệ cần khoảng 1.96²×0.25/0.03²≈1068 bài. Đây không phải power cho delta ghép cặp: SE delta=s_delta/sqrt(N), phụ thuộc tương quan và family. Power 80% cho delta=0.03 có thể xấp xỉ N=(1.96+0.84)²×s_delta²/0.03² từ pilot độc lập; cần xét seed train và phân tầng.
+
+5. Chỉ so hai cấu hình tổng thể, chưa quy cải thiện cho một thành phần. Đối chứng trên dev: cùng dữ liệu, seed, số bước, prompt, decode và reward, chỉ thay epsilon_high từ 0.2 sang 0.28; sau đó thử từng thành phần và lặp nhiều seed. Không chọn ablation theo held-out.
+
+6. Báo động khi weak reward tăng nhưng strict accuracy không tăng, FPR hoặc inflation tăng. Reward tăng có thể do exploit hoặc nhớ train; cần chấm lại completion bằng strict trên dev rồi xác nhận held-out sau khi khóa protocol. Bank kiểm thử có weak FPR 0.625 và strict FPR 0, chưa phải FPR của model thật.
+
+7. RLVR phù hợp khi có verifier tự động đáng tin như tồn kho nguyên hoặc code có test. SFT phù hợp khi có lời giải mẫu tốt để học cách giải và format. DPO phù hợp khi có cặp ưu tiên chất lượng nhưng khó viết verifier, ví dụ diễn đạt. Chọn theo tín hiệu thực sự thu được và kiểm thử chất lượng tín hiệu trước train.
+
+Khai báo AI: Codex hỗ trợ đọc hướng dẫn, triển khai tám module CPU, viết regression, chạy kiểm tra, đánh giá dev và soạn báo cáo/phản tư. Kiểm lại bằng test công khai, frozen hash, check-run và trace trên run người học cung cấp. Không tạo log hoặc completion giả; held-out chưa có. Người học chịu trách nhiệm hiểu code và xác nhận bản phản tư.
