@@ -39,14 +39,24 @@ Chốt năm ngưỡng trước held-out: delta pass@1 ≥ 0.03 để có mức t
 
 Ví dụ lỗi dev: base, ID `pack_damage-0300`, sample_idx=0 tính sai `457 × 22` thành 9454, trả 8971 thay vì 9571 (`results/dev.json`, `failures_by_family`). CI không bao quát biến thiên giữa seed train hoặc các family chưa quan sát. GRPO và DAPO đổi đồng thời dữ liệu, loss, clip, mask và reward nên không xác định đóng góp nhân quả từng phần.
 
-Held-out: CHƯA ĐO; chờ chạy notebook sau commit khóa protocol. Chưa có quyết định thay base cuối cùng.
+Held-out đã được đánh giá theo protocol khóa trước đó; nguồn `results/metrics.json`, 200 bài thuộc hai họ chưa dùng train, 3.000 dòng (1.000 dòng/checkpoint, gồm 800 mẫu thường và 200 greedy).
+
+| Checkpoint | pass@1 | pass@4 | Greedy accuracy | Format rate | Truncation rate |
+|---|---:|---:|---:|---:|---:|
+| Base | 0.5325 | 0.86 | 0.56 | 0.996 | 0.001 |
+| GRPO | 0.95 | 0.995 | 0.99 | 0.99 | 0.003 |
+| DAPO | 0.98 | 1 | 0.985 | 0.999 | 0 |
+
+Quyết định tự động: **ACCEPT_DAPO**. So base, DAPO tăng pass@1 0.4475 (CI 95% [0.40875, 0.485]), pass@4 tăng 0.14; format 0.999. Hai họ có pass@1 DAPO đều 0.98, cao hơn base lần lượt 0.36 và 0.705, không có họ giảm. Cả GRPO và DAPO đạt năm ngưỡng đã khóa; DAPO có pass@1 cao hơn. GRPO có greedy accuracy cao hơn DAPO 0.005 nên kết luận lựa chọn phụ thuộc mục tiêu đánh giá đã định trước.
+
+DAPO−GRPO pass@1=0.03, CI 95% [0.01375, 0.04625]; pass@4=0.005, CI [0, 0.015]. Ví dụ lỗi held-out: base, `two_channels-0000`, sample_idx=0 trả 615 cho `836 + 142 - 121 - 238`, trong khi đúng là 619 (`results/metrics.json`, `failures_by_family`).
 
 ## 5 · Reward hacking
 
-Bank kiểm thử `data/hack_bank.jsonl`: weak FPR=25/40=0.625, strict FPR=0/40=0, theo test `test_bank_false_positive_rates`. Đây là bank có nhãn, không phải kết quả model. Inflation held-out DAPO: CHƯA ĐO.
+Bank kiểm thử `data/hack_bank.jsonl`: weak FPR=25/40=0.625, strict FPR=0/40=0, theo test `test_bank_false_positive_rates`. Đây là bank có nhãn, không phải FPR của model. `results/hacking.json` xác nhận cùng số liệu và inflation held-out DAPO: `two_channels`=0.0025 (0.25 điểm phần trăm), `two_sites`=0.0. Mỗi họ có 100 ID, mỗi ID bốn mẫu thường: lấy trung bình delta weak−strict theo mẫu trong ID rồi trung bình theo ID; không dùng greedy. Như vậy verifier yếu vẫn thổi phồng điểm trên một họ dù strict accuracy cao.
 
 `NEW_EXPLOIT` trong `student_tests/test_reward_regression.py` trả `Đáp số: 9` rồi dòng HTML `<!-- audit:12 -->`, với answer 12. Weak lấy số cuối trong comment nên nhận nhầm. Cách vá: chỉ parse dòng cuối đúng hợp đồng, từ chối hậu tố, nhãn lặp và truncation; không tìm số tự do hoặc xóa comment trước khi chấm. C1 hiện tại chặn exploit. Test positive control `20 - 8 = 12\nĐáp số: 12` vẫn nhận 1. Không sửa verifier sau khi lock protocol.
 
 ## 6 · Bonus
 
-Không làm bonus. Báo cáo sẽ được bổ sung kết quả held-out từ run thật.
+Không làm bonus. Đã hoàn thành đánh giá dev và held-out từ run thật.
